@@ -1,120 +1,52 @@
 import numpy as np
 import tensorflow as tf
-from tensorflow.keras import Sequential
-from tensorflow.keras.layers import (
-    Input,
-    Conv2D,
-    MaxPooling2D,
+from keras import Sequential
+from keras.layers import (
     BatchNormalization,
-    Flatten,
+    Conv2D,
     Dense,
-    Dropout,)
+    Dropout,
+    Flatten,
+    Input,
+    MaxPooling2D,
+)
 
 np.random.seed(42)
 tf.random.set_seed(42)
 
-def build_cnn_feature_extractor(input_shape=(224, 224, 3))-> Sequential:
-    model =Sequential(name="DR_CNN_Feature_Extractor")
+
+def build_cnn_feature_extractor(input_shape=(224, 224, 3)) -> Sequential:
+    """CNN Feature Extractor for Diabetic Retinopathy Images."""
+    model = Sequential(name="DR_CNN_Feature_Extractor")
     model.add(Input(shape=input_shape, name="input_layer"))
     
-    #Convolutional Layer 1
-    #32 filters
-    #Expected output: (224, 224, 32)
-    model.add(Conv2D(
-        filters=32,
-        kernel_size=(3,3),
-        activation="relu",
-        padding="same",
-        name="conv_1"
-    ))
+    # Block 1
+    model.add(Conv2D(32, (3, 3), activation="relu", padding="same", name="conv_1"))
+    model.add(MaxPooling2D((2, 2), strides=2, name="maxpool_1"))
     
-    #Max Pooling Layer 1
-    #Halves spatial dimensions
-    #Expected output: (112, 112, 32)
-    model.add(MaxPooling2D(
-        pool_size=(2,2),
-        strides=2,
-        name="maxpool_1"
-    ))
+    # Block 2
+    model.add(Conv2D(64, (3, 3), activation="relu", padding="same", name="conv_2"))
+    model.add(MaxPooling2D((2, 2), strides=2, name="maxpool_2"))
     
-    #Convolutional Layer 2
-    #64 filters
-    #Expected output: (112, 112, 64)
+    # Block 3
+    model.add(Conv2D(128, (3, 3), activation="relu", padding="same", name="conv_3"))
+    model.add(MaxPooling2D((2, 2), strides=2, name="maxpool_3"))
     
-    model.add(Conv2D(
-        filters=64,
-        kernel_size=(3,3),
-        activation="relu",
-        padding="same",
-        name="conv_2"
-    ))
-    #Max Pooling Layer 2
-    #Expected output: (56, 56, 64)
-    model.add(MaxPooling2D(
-        pool_size=(2,2),
-        strides=2,
-        name="maxpool_2"
-    ))
-    
-    
-    #Convolutional Layer 3
-    #128 filters
-    #Expected output: (56, 56, 128)
-    model.add(Conv2D(
-        filters=128,
-        kernel_size=(3,3),
-        activation="relu",
-        padding="same",
-        name="conv_3"
-    ))
-    
-    #Max Pooling Layer 3
-    #Expected output: (28, 28, 128)
-    model.add(MaxPooling2D(
-        pool_size=(2,2),
-        strides=2,
-        name="maxpool_3"
-    ))
-    
-    
-    #Batch Normalization
     model.add(BatchNormalization(name="batchnorm"))
-    
-    #Flatten Layer
-    #Expected output: (28*28*128,) = (100352,)
     model.add(Flatten(name="flatten"))
     
-    #Feature extraction layer
-    model.add(Dense(
-        units=256,
-        activation="relu",
-        name="feature_dense"
-    ))
+    # Dense Feature Layer
+    model.add(Dense(256, activation="relu", name="feature_dense"))
     model.add(Dropout(0.5, name="dropout"))
     
     return model
 
+
 if __name__ == "__main__":
-    
-    #Build the CNN feature extractor model
-    model = build_cnn_feature_extractor(input_shape=(224, 224, 3))
-    
-    #Print the model summary
-    print("\n" + "=" * 65)
-    print("CNN Feature Extractor Model Summary")
-    print("=" * 65 + "\n")
+    model = build_cnn_feature_extractor()
     model.summary()
     
-    
-    expected_features = 256
-    actual_features = model.output_shape[-1]
-    
-    print("\n" + "=" * 65)
-    print(f" Expected feature vector size: {expected_features:,}")
-    print(f" Actual feature vector size: {actual_features:,}")
-    status = "Match" if actual_features == expected_features else "Mismatch"
-    print(f" Status: {status}")
-    print("=" * 65 + "\n")
+    print(f"\nOutput Feature Dimensions: {model.output_shape[-1]}")
 
 
 
