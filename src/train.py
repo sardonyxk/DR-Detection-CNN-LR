@@ -7,6 +7,7 @@ import numpy as np
 import tensorflow as tf
 from sklearn.model_selection import train_test_split
 from sklearn.utils.class_weight import compute_class_weight
+from tensorflow.keras.callbacks import EarlyStopping, ModelCheckpoint
 
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
 warnings.filterwarnings("ignore")
@@ -73,7 +74,8 @@ def _make_tf_dataset(paths: list, labels: np.ndarray, batch_size: int, shuffle: 
 
     def _load_and_preprocess(path, label):
         raw = tf.io.read_file(path)
-        image = tf.image.decode_png(raw, channels=3)
+        # Using decode_jpeg as a safer fallback to handle both JPEG and PNG files smoothly
+        image = tf.image.decode_jpeg(raw, channels=3)
         image = tf.image.resize(image, TARGET_SIZE)
         return tf.cast(image, tf.float32) / 255.0, label
 
@@ -94,8 +96,24 @@ def train_cnn(train_paths: list, y_train: np.ndarray, val_paths: list, y_val: np
     cnn = build_cnn_feature_extractor(input_shape=INPUT_SHAPE)
     model = tf.keras.Sequential([cnn, tf.keras.layers.Dense(5, activation='softmax')])
     
-    model.compile(optimizer=tf.keras.optimizers.Adam(), loss='sparse_categorical_crossentropy', metrics=['accuracy'])
-    model.fit(train_ds, validation_data=val_ds, epochs=epochs, class_weight=weight_dict, verbose=1)
+    # Lowered learning rate from 1e-4 to 3e-5 for stability
+    model.compile(optimizer=tf.keras.optimizers.Adam(3e-5), loss='sparse_categorical_crossentropy', metrics=['accuracy'])
+    
+    # Setting up the callbacks to save the best weights and handle early stopping
+    checkpoint_path = os.path.join("saved_model", "cnn_checkpoint.keras")
+    os.makedirs("saved_model", exist_ok=True)
+    
+    checkpoint = ModelCheckpoint(checkpoint_path, save_best_only=True, monitor='val_loss')
+    early_stop = EarlyStopping(monitor='val_loss', patience=4, restore_best_weights=True, verbose=1)
+    
+    model.fit(
+        train_ds, 
+        validation_data=val_ds, 
+        epochs=epochs, 
+        class_weight=weight_dict, 
+        callbacks=[checkpoint, early_stop],
+        verbose=1
+    )
     
     return cnn
 
@@ -113,7 +131,7 @@ def main():
     parser.add_argument("--data_dir", type=str, default="Processed_Dataset")
     parser.add_argument("--batch_size", type=int, default=32)
     parser.add_argument("--epochs", type=int, default=15)
-    parser.add_argument("--model_dir", type=str, default="models")
+    parser.add_argument("--model_dir", type=str, default="saved_model")
     args = parser.parse_args()
 
     Path(args.model_dir).mkdir(parents=True, exist_ok=True)
@@ -133,11 +151,11 @@ def main():
     y_pred = predict_lr(lr_classifier, X_test)
     metrics = evaluate_model(y_test, y_pred)
 
-    # Save visual metrics plot artifacts cleanly
+    # Save visual metrics plot artifacts cleanly into the configured model folder
     plot_confusion_matrix(
         cm=metrics["confusion_matrix"], 
         title="DR Severity Grading - Confusion Matrix",
-        output_dir="results",
+        output_dir=args.model_dir,
         filename="dr_confusion_matrix.png"
     )
 
